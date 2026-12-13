@@ -4085,6 +4085,8 @@ MsgSyncHandler
 	private class
 	BloomDetails
 	{
+		private final ReentrantLock		lock = new ReentrantLock();
+
 		private final long				create_time = SystemTime.getMonotonousTime();
 		private final int				mutation_id;
 		private final byte[]			rand;
@@ -4296,9 +4298,6 @@ MsgSyncHandler
 		BloomDetails					bloom_details,
 		List<Map<String,Object>>		list )
 	{
-			// prevent multiple concurrent replies using a cached bloom filter state from
-			// interfering with one another during message extraction
-		
 		byte[]	originator_key = null;
 		
 		int	total_received = 0;
@@ -5031,9 +5030,7 @@ MsgSyncHandler
 		BloomDetails bloom_details = buildBloom();
 		
 		BloomFilter	bloom	= bloom_details.bloom;
-	
-		ReentrantLock	bloom_lock = new ReentrantLock();
-		
+			
 		if ( bloom == null ){
 			
 				// clashed too many times, whatever, we'll try again soon
@@ -5213,13 +5210,16 @@ MsgSyncHandler
 					if ( list != null ){
 						
 						try{
-							bloom_lock.lock();
+								// prevent multiple concurrent replies using a cached bloom filter state from
+								// interfering with one another during message extraction
+							
+							bloom_details.lock.lock();
 						
 							received = receiveMessages( sync_node, bloom_details, list );
 							
 						}finally{
 							
-							bloom_lock.unlock();
+							bloom_details.lock.unlock();
 						}
 						
 					}else{
